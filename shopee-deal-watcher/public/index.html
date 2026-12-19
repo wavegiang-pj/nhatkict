@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Săn giá Shopee</title>
+<style>
+  :root{--o:#ee4d2d;--bg:#f5f5f5;--card:#fff;--mut:#777;--g:#16a34a}
+  *{box-sizing:border-box} body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:#222}
+  header{background:var(--o);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center}
+  header small{opacity:.85} main{max-width:760px;margin:auto;padding:12px}
+  .card{background:var(--card);border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+  h2{font-size:16px;margin:4px 0 10px}
+  input,select,button{font:inherit;padding:9px;border:1px solid #ddd;border-radius:8px}
+  input{width:100%;margin-bottom:6px} .row{display:flex;gap:6px} .row>*{flex:1}
+  button{background:var(--o);color:#fff;border:0;cursor:pointer} button.sec{background:#eee;color:#222}
+  .item{display:flex;gap:10px} .item img{width:72px;height:72px;object-fit:cover;border-radius:8px;background:#eee}
+  .price{font-size:20px;font-weight:700;color:var(--o)} .mut{color:var(--mut);font-size:13px}
+  .good{color:var(--g);font-weight:600} .badge{background:#fee;color:var(--o);padding:2px 6px;border-radius:6px;font-size:12px}
+  .actions{display:flex;gap:6px;margin-top:8px} .actions a,.actions button{flex:1;text-align:center;text-decoration:none}
+  a.buy{background:var(--o);color:#fff;padding:10px;border-radius:8px;font-weight:700}
+  a.sec{background:#eee;color:#222;padding:10px;border-radius:8px}
+  .alert{border-left:4px solid var(--o);padding:6px 10px;margin-bottom:6px;background:#fff7f5;white-space:pre-line}
+  .err{color:#b91c1c;font-size:13px}
+</style>
+</head>
+<body>
+<header><b>🛒 Săn giá Shopee</b><small id="meta"></small></header>
+<main>
+  <div class="card" id="alerts-box" hidden><h2>🔔 Thông báo gần đây</h2><div id="alerts"></div></div>
+
+  <div class="card">
+    <h2>Thêm sản phẩm theo dõi</h2>
+    <input id="url" placeholder="Dán link sản phẩm shopee.vn/...-i.123.456">
+    <div class="row"><input id="target" type="number" placeholder="Giá mong muốn (₫)"><input id="drop" type="number" placeholder="Báo khi giảm ≥ % (10)"></div>
+    <div class="row"><button onclick="addItem()">Theo dõi</button><button class="sec" onclick="checkNow()">Kiểm tra giá ngay</button><button class="sec" onclick="askNotif()">Bật thông báo</button></div>
+    <div class="err" id="add-err"></div>
+  </div>
+
+  <div id="items"></div>
+
+  <div class="card">
+    <h2>🎟️ Voucher của tôi</h2>
+    <p class="mut">Dán thông tin voucher bạn thấy trên Shopee. Ứng dụng sẽ tự chọn voucher cho giá cuối thấp nhất. Bấm “Mở trang voucher” để tự lưu trong app Shopee.</p>
+    <div class="row"><input id="v-code" placeholder="Mã voucher"><select id="v-type" style="flex:.8"><option value="percent">Giảm %</option><option value="fixed">Giảm tiền</option><option value="freeship">Freeship</option></select></div>
+    <div class="row"><input id="v-value" type="number" placeholder="Giá trị (% hoặc ₫)"><input id="v-cap" type="number" placeholder="Giảm tối đa (₫)"></div>
+    <div class="row"><input id="v-min" type="number" placeholder="Đơn tối thiểu (₫)"><input id="v-exp" type="datetime-local"></div>
+    <div class="row"><input id="v-shop" placeholder="Shop ID (bỏ trống = toàn sàn)"><input id="v-link" placeholder="Link trang voucher (tuỳ chọn)"></div>
+    <button onclick="addVoucher()">Thêm voucher</button>
+    <div id="vouchers" style="margin-top:10px"></div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id), fmt=n=>n==null?'—':new Intl.NumberFormat('vi-VN').format(Math.round(n))+'₫';
+const api=(p,o={})=>fetch('/api/'+p,{headers:{'content-type':'application/json'},...o,body:o.body&&JSON.stringify(o.body)}).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||r.status);return r.status==204?null:r.json()});
+let seenAlert=Number(localStorage.seenAlert||0), state;
+
+function spark(h){ if(h.length<2) return ''; const p=h.map(x=>x.price),mn=Math.min(...p),mx=Math.max(...p),W=160,H=36;
+  const pts=p.map((v,i)=>`${(i/(p.length-1)*W).toFixed(1)},${(H-(mx===mn?H/2:(v-mn)/(mx-mn)*(H-4))-2).toFixed(1)}`).join(' ');
+  return `<svg width="${W}" height="${H}"><polyline points="${pts}" fill="none" stroke="#ee4d2d" stroke-width="2"/></svg>`; }
+
+function render(){
+  $('meta').textContent=`nguồn: ${state.provider}`+(state.provider==='manual'?' (nhập giá tay)':` · ${state.intervalMin}p/lần`);
+  $('alerts-box').hidden=!state.alerts.length;
+  $('alerts').innerHTML=state.alerts.slice(0,5).map(a=>`<div class="alert">${esc(a.text)}<br><a href="${esc(a.link)}" target="_blank" rel="noopener">Mở sản phẩm ›</a></div>`).join('');
+  $('items').innerHTML=state.items.map(i=>{ const e=i.effective, hit=i.targetPrice&&e.final<=i.targetPrice;
+    return `<div class="card"><div class="item"><img src="${esc(i.image||'')}" alt=""><div style="flex:1">
+      <b>${esc(i.name)}</b><div class="mut">${esc(i.shop||'')}</div>
+      <div class="price">${fmt(i.price)} ${hit?'<span class="badge">ĐẠT MỤC TIÊU</span>':''}</div>
+      ${e.voucher?`<div class="good">Sau voucher ${esc(e.voucher.code)}: ${fmt(e.final)} (−${fmt(e.discount)})</div>`:''}
+      <div class="mut">Thấp nhất: ${fmt(i.lowest)} · Mục tiêu: ${fmt(i.targetPrice)}</div>${spark(i.history)}
+      ${i.error?`<div class="err">${esc(i.error)}</div>`:''}</div></div>
+      <div class="actions">
+        <a class="buy" href="${esc(i.buyUrl)}" target="_blank" rel="noopener">Mua ngay ›</a>
+        ${e.voucher&&e.voucher.link?`<a class="sec" href="${esc(e.voucher.link)}" target="_blank" rel="noopener">Mở trang voucher</a>`:''}
+        ${state.provider==='manual'?`<button class="sec" onclick="setPrice(${i.id})">Nhập giá</button>`:''}
+        <button class="sec" onclick="setTarget(${i.id})">Đặt mục tiêu</button>
+        <button class="sec" onclick="del('items',${i.id})">Xoá</button></div></div>`}).join('')||'<p class="mut" style="text-align:center">Chưa theo dõi sản phẩm nào.</p>';
+  $('vouchers').innerHTML=state.vouchers.map(v=>`<div class="row" style="align-items:center;margin-bottom:4px"><span><b>${esc(v.code)}</b> · ${v.type==='percent'?v.value+'%':v.type==='fixed'?fmt(v.value):'Freeship'}${v.cap?' tối đa '+fmt(v.cap):''}${v.minSpend?' · đơn từ '+fmt(v.minSpend):''}${v.expiresAt?' · HSD '+new Date(v.expiresAt).toLocaleString('vi-VN'):''}</span>
+    <span style="flex:0"><button class="sec" onclick="del('vouchers',${v.id})">Xoá</button></span></div>`).join('');
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function refresh(){ state=await api('state'); render();
+  const fresh=state.alerts.filter(a=>a.id>seenAlert); if(fresh.length){ seenAlert=Math.max(...state.alerts.map(a=>a.id)); localStorage.seenAlert=seenAlert;
+    if(Notification.permission==='granted') fresh.forEach(a=>new Notification('Giá tốt Shopee',{body:a.text})); } }
+async function addItem(){ $('add-err').textContent=''; try{ await api('items',{method:'POST',body:{url:$('url').value.trim(),targetPrice:$('target').value,dropPercent:$('drop').value}}); $('url').value='';$('target').value=''; refresh(); }catch(e){$('add-err').textContent=e.message} }
+async function addVoucher(){ try{ await api('vouchers',{method:'POST',body:{code:$('v-code').value,type:$('v-type').value,value:$('v-value').value,cap:$('v-cap').value,minSpend:$('v-min').value,expiresAt:$('v-exp').value||null,shopId:$('v-shop').value||null,link:$('v-link').value||null}}); ['v-code','v-value','v-cap','v-min','v-shop','v-link'].forEach(i=>$(i).value=''); refresh(); }catch(e){alert(e.message)} }
+async function del(k,id){ await api(`${k}/${id}`,{method:'DELETE'}); refresh(); }
+async function setPrice(id){ const p=prompt('Giá hiện tại trên Shopee (₫):'); if(p){ await api(`items/${id}/price`,{method:'POST',body:{price:p}}); refresh(); } }
+async function setTarget(id){ const p=prompt('Giá mong muốn (₫):'); if(p){ await api(`items/${id}`,{method:'PATCH',body:{targetPrice:p}}); refresh(); } }
+async function checkNow(){ await api('check',{method:'POST'}); refresh(); }
+function askNotif(){ Notification.requestPermission(); }
+refresh(); setInterval(refresh,30000);
+</script>
+</body>
+</html>
