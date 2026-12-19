@@ -5,7 +5,22 @@ const provider = require('./providers')();
 const { notify } = require('./notifier');
 const { parseShopeeUrl, bestVoucher, reasons, fmt } = require('./deals');
 
+const crypto = require('crypto');
 const app = express();
+
+// Mật khẩu: đặt qua biến môi trường APP_PASSWORD (không ghi cứng trong code vì repo công khai).
+const PASSWORD = process.env.APP_PASSWORD || '';
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+let fails = 0;
+app.use((req, res, next) => {
+  if (!PASSWORD) return next();
+  const [scheme, b64] = (req.headers.authorization || '').split(' ');
+  const given = scheme === 'Basic' ? Buffer.from(b64 || '', 'base64').toString().split(':').slice(1).join(':') : '';
+  if (crypto.timingSafeEqual(sha(given), sha(PASSWORD))) { fails = 0; return next(); }
+  const wait = Math.min(fails++ * 500, 5000);           // chậm dần khi đoán sai
+  setTimeout(() => res.set('WWW-Authenticate', 'Basic realm="Shopee Deal Watcher"').sendStatus(401), wait);
+});
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -113,7 +128,9 @@ app.post('/api/check', async (req, res) => res.json({ checked: await checkAll() 
 // ---------- chạy ----------
 const PORT = process.env.PORT || 3000;
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`Mở http://localhost:${PORT}  | nguồn giá: ${provider.name} | kiểm tra mỗi ${INTERVAL_MIN} phút`));
+  // Không có mật khẩu → chỉ nhận kết nối từ chính máy này, an toàn khi chưa bảo vệ.
+  const HOST = PASSWORD ? '0.0.0.0' : '127.0.0.1';
+  app.listen(PORT, HOST, () => console.log(`Mở http://localhost:${PORT} | nguồn giá: ${provider.name} | mật khẩu: ${PASSWORD ? 'BẬT' : 'tắt (chỉ localhost)'}`));
   if (provider.name !== 'manual') setInterval(() => checkAll().catch(console.error), INTERVAL_MIN * 60e3);
 }
 module.exports = app;
