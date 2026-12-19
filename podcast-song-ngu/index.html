@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Podcast Song Ngữ</title>
+<meta name="claude:search" content="Trình nghe podcast với transcript song ngữ Anh–Việt. Bạn mở một tệp audio và hai tệp phụ đề (SRT hoặc VTT); dòng đang nói được tô sáng và cuộn theo, chạm vào dòng để nghe lại. Có lặp câu, đổi tốc độ, cỡ chữ. Giao diện hai cột cho iPad, tương tự các app học ngoại ngữ qua podcast. Có mục Khám phá liệt kê vài podcast tin tức và học tiếng Anh có transcript, lọc theo chủ đề.">
+<style>
+:root{--bg:#fafaf7;--fg:#1c1c1e;--mut:#6b6b70;--card:#fff;--line:#e3e3df;--acc:#0a6cff;--hi:#e8f0ff}
+@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#f2f2f4;--mut:#9a9aa2;--card:#1b1b1e;--line:#2c2c30;--acc:#5aa2ff;--hi:#1b2a44}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 -apple-system,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,label.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:12px;padding:10px 14px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+input[type=file]{display:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:19px;margin:0 8px 0 0}
+.ok{color:var(--acc)}
+#title{flex:1;min-width:140px;color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<header>
+  <h1>Podcast Song Ngữ</h1>
+  <label class="btn" id="la">🎧 Audio<input id="fa" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac"></label>
+  <label class="btn" id="le">EN<input id="fe" type="file" accept=".srt,.vtt,.txt,text/*"></label>
+  <label class="btn" id="lv">VI<input id="fv" type="file" accept=".srt,.vtt,.txt,text/*"></label>
+  <button id="disc" type="button">🔎 Khám phá</button>
+  <span id="title"></span>
+</header>
+
+<style>
+#dp{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+#dp[hidden]{display:none}
+.dw{max-width:860px;margin:0 auto}
+.dw h2{margin:4px 0 6px}
+.note{font-size:14px;color:var(--mut);margin:0 0 14px}
+#q{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-bottom:10px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chips button{min-height:36px;padding:6px 12px;font-size:15px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.pc h3{margin:0 0 4px;font-size:18px}
+.pc p{margin:4px 0;font-size:15px}
+.badge{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);margin:2px 6px 2px 0}
+.badge.yes{color:#0a7a3d;border-color:#0a7a3d}
+.badge.maybe{color:var(--mut)}
+.pc a{color:var(--acc);margin-right:14px;font-size:15px;display:inline-block;padding:8px 0}
+.tip{background:var(--hi);border-radius:14px;padding:12px 14px;font-size:14px;margin-top:8px}
+</style>
+<div id="dp" hidden>
+  <div class="dw">
+    <button id="dclose" type="button">← Quay lại trình phát</button>
+    <h2>Khám phá podcast tin tức có transcript</h2>
+    <p class="note">Đây là danh sách chọn lọc, không phải tìm kiếm trực tiếp trên mạng, vì trang này bị chặn kết nối ra ngoài. Bấm liên kết để mở trang gốc trong Safari. Nhãn “đã xác nhận” nghĩa là mình đã thấy trang chính thức đăng transcript.</p>
+    <input id="q" type="search" placeholder="Lọc theo tên, chủ đề… (ví dụ: tin tức, học tiếng Anh)">
+    <div class="chips" id="chips"></div>
+    <div id="plist"></div>
+    <div class="tip"><b>Lưu ý:</b> transcript trên các trang web là văn bản không có mốc thời gian, nên không đồng bộ được với audio. Muốn tô sáng theo audio, bạn cần tệp .srt hoặc .vtt. Có thể dùng Whisper trên máy tính hoặc app khác để tạo.</div>
+  </div>
+</div>
+
+<style>
+main{flex:1;overflow-y:auto;padding:20px 16px;scroll-behavior:smooth}
+.wrap{max-width:820px;margin:0 auto}
+.cue{padding:12px 16px;border-radius:14px;margin-bottom:10px;cursor:pointer;opacity:.62;border:1px solid transparent}
+.cue.act{opacity:1;background:var(--hi);border-color:var(--acc)}
+.cue .en{font-size:var(--fs,21px);line-height:1.45}
+.cue.act .en{font-weight:600}
+.cue .vi{color:var(--mut);font-size:calc(var(--fs,21px) - 3px);margin-top:4px}
+.cue .t{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+body.noen .en,body.novi .vi{display:none}
+.empty{max-width:560px;margin:8vh auto;text-align:center;color:var(--mut)}
+.empty h2{color:var(--fg)}
+.empty ol{text-align:left;display:inline-block}
+</style>
+<main id="main">
+  <div class="empty" id="empty">
+    <h2>Nghe podcast, đọc song ngữ</h2>
+    <ol>
+      <li>Bấm <b>🎧 Audio</b> và chọn tệp podcast (mp3, m4a, wav) từ app Tệp.</li>
+      <li>Bấm <b>EN</b> và chọn phụ đề tiếng Anh (.srt hoặc .vtt).</li>
+      <li>Bấm <b>VI</b> và chọn phụ đề tiếng Việt (không bắt buộc).</li>
+    </ol>
+    <p>Trang chạy hoàn toàn trên máy: audio và phụ đề không được gửi đi đâu cả. Chạm vào một dòng để nghe lại từ đó.</p>
+  </div>
+  <div class="wrap" id="list"></div>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);padding:10px 16px calc(10px);background:var(--card)}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;max-width:820px;margin:0 auto}
+#seek{width:100%;max-width:820px;display:block;margin:0 auto 6px}
+.tm{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;display:flex;justify-content:space-between;max-width:820px;margin:0 auto}
+#play{font-size:22px;width:64px;justify-content:center}
+</style>
+<footer>
+  <input id="seek" type="range" min="0" max="1" step="0.1" value="0">
+  <div class="tm"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+  <div class="row">
+    <button id="b10">⟲ 10</button>
+    <button id="play">▶︎</button>
+    <button id="f10">10 ⟳</button>
+    <button id="spd">1×</button>
+    <button id="loop">🔁 Lặp câu</button>
+    <button id="ten" class="on">EN</button>
+    <button id="tvi" class="on">VI</button>
+    <button id="fm">A−</button>
+    <button id="fp">A+</button>
+  </div>
+</footer>
+<audio id="au" preload="metadata"></audio>
+
+<script>
+const $=id=>document.getElementById(id);
+const au=$('au');
+let en=[],vi=[],cues=[],act=-1,loop=false,fs=21,url=null;
+
+function tsec(s){
+  const p=s.trim().split(/\s+/)[0].replace(',','.').split(':').map(Number);
+  if(p.some(isNaN))return null;
+  return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:null;
+}
+function parse(txt){
+  const out=[];
+  for(const b of txt.replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'').split(/\n\n+/)){
+    const L=b.split('\n'),i=L.findIndex(l=>l.includes('-->'));
+    if(i<0)continue;
+    const [a,c]=L[i].split('-->');
+    const s=tsec(a),e=tsec(c);
+    if(s==null||e==null)continue;
+    const t=L.slice(i+1).join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+    if(t)out.push({s,e,t});
+  }
+  return out;
+}
+// Ghép mỗi câu EN với các câu VI trùng thời gian nhiều nhất.
+function merge(){
+  if(!en.length){cues=vi.map(v=>({s:v.s,e:v.e,en:'',vi:v.t}));return}
+  cues=en.map(c=>({s:c.s,e:c.e,en:c.t,vi:''}));
+  if(vi.length===en.length){cues.forEach((c,i)=>c.vi=vi[i].t);return}
+  for(const v of vi){
+    let best=-1,bo=0;
+    cues.forEach((c,i)=>{const o=Math.min(c.e,v.e)-Math.max(c.s,v.s);if(o>bo){bo=o;best=i}});
+    if(best>=0)cues[best].vi+=(cues[best].vi?' ':'')+v.t;
+  }
+}
+const fmt=t=>{t=Math.max(0,t|0);const h=t/3600|0,m=(t%3600)/60|0,s=t%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function render(){
+  merge();
+  $('empty').style.display=cues.length?'none':'';
+  $('list').innerHTML=cues.map((c,i)=>`<div class="cue" data-i="${i}"><div class="t">${fmt(c.s)}</div><div class="en">${esc(c.en)}</div>${c.vi?`<div class="vi">${esc(c.vi)}</div>`:''}</div>`).join('');
+  act=-1;tick();
+}
+$('list').addEventListener('click',e=>{
+  const d=e.target.closest('.cue');if(!d)return;
+  au.currentTime=cues[+d.dataset.i].s;au.play().catch(()=>{});
+});
+
+function find(t){
+  let lo=0,hi=cues.length-1,r=-1;
+  while(lo<=hi){const m=(lo+hi)>>1;if(cues[m].s<=t){r=m;lo=m+1}else hi=m-1}
+  return r;
+}
+function tick(){
+  const t=au.currentTime;
+  $('cur').textContent=fmt(t);
+  if(!$('seek').matches(':active'))$('seek').value=t;
+  if(loop&&act>=0&&t>=cues[act].e){au.currentTime=cues[act].s;return}
+  const i=loop&&act>=0?act:find(t);
+  if(i!==act){
+    const L=$('list').children;
+    if(L[act])L[act].classList.remove('act');
+    act=i;
+    if(L[i]){L[i].classList.add('act');L[i].scrollIntoView({block:'center',behavior:'smooth'})}
+  }
+}
+au.addEventListener('timeupdate',tick);
+au.addEventListener('loadedmetadata',()=>{$('seek').max=au.duration;$('dur').textContent=fmt(au.duration)});
+au.addEventListener('play',()=>$('play').textContent='❚❚');
+au.addEventListener('pause',()=>$('play').textContent='▶︎');
+$('play').onclick=()=>au.paused?au.play().catch(()=>{}):au.pause();
+$('b10').onclick=()=>au.currentTime-=10;
+$('f10').onclick=()=>au.currentTime+=10;
+$('seek').oninput=e=>{au.currentTime=+e.target.value};
+const speeds=[.75,1,1.25,1.5,2];let si=1;
+$('spd').onclick=()=>{si=(si+1)%speeds.length;au.playbackRate=speeds[si];$('spd').textContent=speeds[si]+'×'};
+$('loop').onclick=e=>{loop=!loop;e.currentTarget.classList.toggle('on',loop);if(loop&&act<0)loop=false,e.currentTarget.classList.remove('on')};
+$('ten').onclick=e=>{document.body.classList.toggle('noen');e.currentTarget.classList.toggle('on')};
+$('tvi').onclick=e=>{document.body.classList.toggle('novi');e.currentTarget.classList.toggle('on')};
+const setfs=d=>{fs=Math.min(34,Math.max(15,fs+d));document.documentElement.style.setProperty('--fs',fs+'px')};
+$('fm').onclick=()=>setfs(-2);$('fp').onclick=()=>setfs(2);
+
+async function readText(f){
+  const buf=await f.arrayBuffer();
+  return new TextDecoder('utf-8').decode(buf);
+}
+$('fa').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(f);au.src=url;
+  $('title').textContent=f.name;$('la').classList.add('ok');
+};
+$('fe').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  en=parse(await readText(f));$('le').classList.toggle('ok',en.length>0);
+  if(!en.length)$('title').textContent='Không đọc được phụ đề EN (cần .srt hoặc .vtt)';
+  render();
+};
+$('fv').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  vi=parse(await readText(f));$('lv').classList.toggle('ok',vi.length>0);
+  if(!vi.length)$('title').textContent='Không đọc được phụ đề VI (cần .srt hoặc .vtt)';
+  render();
+};
+// ---- Khám phá: danh sách chọn lọc (không tải từ mạng) ----
+const SHOWS=[
+ {n:'NPR Up First',d:'Ba tin lớn nhất trong ngày, khoảng 10 phút, ra mỗi sáng. Tiếng Anh Mỹ, tốc độ tự nhiên.',tags:['tin tức','Mỹ','hằng ngày','khó vừa'],t:'yes',tn:'NPR đăng transcript trên trang từng tập, thường sau 10–48 giờ.',links:[['Trang podcast','https://www.npr.org/podcasts/510318/up-first'],['Kho transcript NPR','https://www.npr.org/transcripts/']]},
+ {n:'BBC 6 Minute English',d:'Hai người dẫn thảo luận một chủ đề trong 6 phút, kèm từ vựng. Giọng Anh, nói chậm rõ.',tags:['học tiếng Anh','dễ','hằng tuần'],t:'yes',tn:'BBC đăng transcript đầy đủ trên trang tập (ghi chú: không hoàn toàn từng chữ).',links:[['Trang chương trình','https://www.bbc.co.uk/learningenglish/english/features/6-minute-english']]},
+ {n:'BBC Learning English from the News',d:'Giải thích một tin thời sự bằng tiếng Anh đơn giản, kèm từ vựng.',tags:['tin tức','học tiếng Anh','dễ'],t:'maybe',tn:'Mỗi tập có trang riêng trên BBC Learning English; mình chưa xác nhận trang có transcript đầy đủ.',links:[['Trang chương trình','https://www.bbc.co.uk/learningenglish/english/features/learning-english-from-the-news']]},
+ {n:'VOA Learning English',d:'Chương trình hằng ngày của VOA, dùng vốn từ giới hạn và đọc chậm hơn bản tin thường.',tags:['tin tức','học tiếng Anh','dễ','hằng ngày'],t:'maybe',tn:'Trang có bài viết văn bản đi kèm; mình chưa xác nhận transcript từng tập podcast.',links:[['Trang VOA Learning English','https://learningenglish.voanews.com/']]},
+ {n:'PBS News Hour',d:'Bản tin tối đầy đủ của PBS, có bản podcast cả chương trình và từng phân đoạn.',tags:['tin tức','Mỹ','khó','hằng ngày'],t:'maybe',tn:'Mình chưa xác nhận trang podcast có transcript.',links:[['Trang podcast PBS','https://www.pbs.org/newshour/podcasts']]},
+ {n:'The Daily (NYT)',d:'Một câu chuyện tin tức chuyên sâu mỗi ngày, khoảng 20–30 phút.',tags:['tin tức','Mỹ','khó','hằng ngày'],t:'maybe',tn:'Có trang bên thứ ba (Happy Scribe) đăng bản chép lời của chuyên mục tin tức; mình chưa kiểm tra độ chính xác.',links:[['Transcript tin tức (Happy Scribe)','https://podcasts.happyscribe.com/category/news']]}
+];
+const TAGS=['tất cả','tin tức','học tiếng Anh','dễ','khó','hằng ngày'];
+let ftag='tất cả';
+function drawShows(){
+  const q=$('q').value.trim().toLowerCase();
+  const list=SHOWS.filter(s=>(ftag==='tất cả'||s.tags.some(t=>t.startsWith(ftag)))&&(!q||(s.n+' '+s.d+' '+s.tags.join(' ')).toLowerCase().includes(q)));
+  $('plist').innerHTML=list.length?list.map(s=>`<div class="pc"><h3>${esc(s.n)}</h3><p>${esc(s.d)}</p><p>${s.tags.map(t=>`<span class="badge">${esc(t)}</span>`).join('')}<span class="badge ${s.t}">${s.t==='yes'?'Transcript đã xác nhận':'Chưa xác nhận transcript'}</span></p><p style="color:var(--mut)">${esc(s.tn)}</p><p>${s.links.map(l=>`<a href="${l[1]}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</p></div>`).join(''):'<p class="note">Không có kết quả khớp.</p>';
+}
+$('chips').innerHTML=TAGS.map(t=>`<button type="button" data-t="${t}" class="${t===ftag?'on':''}">${t}</button>`).join('');
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;ftag=b.dataset.t;[...$('chips').children].forEach(c=>c.classList.toggle('on',c===b));drawShows()};
+$('q').oninput=drawShows;
+$('disc').onclick=()=>{$('dp').hidden=false;drawShows()};
+$('dclose').onclick=()=>{$('dp').hidden=true};
+
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play',()=>au.play());
+    navigator.mediaSession.setActionHandler('pause',()=>au.pause());
+    navigator.mediaSession.setActionHandler('seekbackward',()=>au.currentTime-=10);
+    navigator.mediaSession.setActionHandler('seekforward',()=>au.currentTime+=10);
+  }catch(_){}
+}
+</script>
+</body>
+</html>
